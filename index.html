@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจำลองกลไกการยิง 3D Single Flywheel Shooter (Onshape CAD)</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลดฟอนต์ภาษาไทย Prompt และ JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- โหลด Three.js r128 และ OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+            border: 2px solid #0f172a;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        .btn-tactile {
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-tactile:active {
+            transform: scale(0.96);
+        }
+        #threeContainer canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- แถบส่วนหัว (Header Bar) -->
+    <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur-md">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-400 shadow-inner">
+                <i class="fa-solid fa-cube text-xl"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-base sm:text-lg font-bold text-white tracking-wide">ระบบจำลอง 3D Single Flywheel Shooter</h1>
+                    <span class="hidden sm:inline-block px-2 py-0.5 text-[11px] font-mono-tech bg-sky-500/20 text-sky-300 border border-sky-500/30 rounded-full">THREE.JS CAD 3D</span>
+                </div>
+                <p class="text-xs text-slate-400">โครงสร้าง 3 มิติตามโมเดล Onshape CAD + กลไกป้อนและยิง Servo Trigger เฟือง 60 ฟัน</p>
+            </div>
+        </div>
+
+        <!-- สถิติคะแนน (Scoreboard) -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-3">
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400 uppercase">ลงห่วง / ยิงทั้งหมด</div>
+                    <div class="font-mono-tech text-sm sm:text-base font-bold text-emerald-400">
+                        <span id="statHits">0</span> <span class="text-slate-600">/</span> <span id="statShots" class="text-slate-200">0</span>
+                    </div>
+                </div>
+                <div class="h-6 w-[1px] bg-slate-800"></div>
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400 uppercase">ความแม่นยำ</div>
+                    <div id="statAccuracy" class="font-mono-tech text-sm sm:text-base font-bold text-sky-400">0%</div>
+                </div>
+            </div>
+
+            <button id="btnReset" class="btn-tactile bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5" title="ล้างสนามและรีเซ็ตค่า">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span class="hidden sm:inline">รีเซ็ต</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- พื้นที่ทำงานหลัก (Main Workspace) -->
+    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- ฝั่งซ้าย/บน: หน้าต่างแสดงผล 3 มิติ (3D Viewport) -->
+        <div class="relative flex-1 bg-slate-950 flex flex-col min-h-[450px] lg:min-h-0">
+            
+            <!-- กล่องแจ้งเตือนแบบลอย (Toast Notification) -->
+            <div id="toastContainer" class="absolute top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+            <!-- ข้อมูล Telemetry มุมซ้ายบน -->
+            <div class="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur-md border border-slate-800/90 rounded-xl p-3 text-xs space-y-1.5 pointer-events-none shadow-xl">
+                <div class="flex items-center justify-between gap-4">
+                    <span class="text-slate-400">สถานะมอเตอร์:</span>
+                    <span id="hudMotorState" class="font-mono-tech font-bold text-rose-400">ปิด (IDLE)</span>
+                </div>
+                <div class="flex items-center justify-between gap-4">
+                    <span class="text-slate-400">ความเร็วรอบจริง:</span>
+                    <span id="hudRpm" class="font-mono-tech font-bold text-sky-400">0 RPM</span>
+                </div>
+                <div class="flex items-center justify-between gap-4">
+                    <span class="text-slate-400">ความเร็วต้นกระสุน:</span>
+                    <span id="hudExitVel" class="font-mono-tech font-bold text-amber-400">0.0 m/s</span>
+                </div>
+                <div class="flex items-center justify-between gap-4">
+                    <span class="text-slate-400">กระสุนในราง:</span>
+                    <span id="hudAmmoCount" class="font-mono-tech font-bold text-orange-400">2 / 4 ลูก</span>
+                </div>
+            </div>
+
+            <!-- ปุ่มสลับภาพช้า (Slow Motion) & เส้นวิถี มุมขวาบน -->
+            <div class="absolute top-3 right-3 z-10 flex flex-col sm:flex-row gap-2">
+                <button id="btnSlowMo" class="btn-tactile bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-2 shadow-lg backdrop-blur-md">
+                    <i class="fa-solid fa-gauge-simple text-purple-400"></i>
+                    <span>ความเร็วจำลอง: <strong id="slowMoLabel" class="text-sky-400">1.0x ปกติ</strong></span>
+                </button>
+                <button id="btnTrajectory" class="btn-tactile bg-slate-900/90 hover:bg-slate-800 border border-sky-500/50 text-sky-300 px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-2 shadow-lg backdrop-blur-md">
+                    <i class="fa-solid fa-bezier-curve"></i>
+                    <span>เส้นวิถี 3D: <strong id="trajLabel">เปิด</strong></span>
+                </button>
+            </div>
+
+            <!-- แถบปุ่มเลือกมุมกล้อง 3D (Camera Presets) ด้านล่างของ Viewport -->
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex flex-wrap justify-center gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-800 p-1.5 rounded-2xl shadow-xl max-w-[95%]">
+                <button data-cam="iso" class="cam-preset-btn btn-tactile bg-sky-500/20 border border-sky-500/50 text-sky-200 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-cubes"></i>
+                    <span>มุมมองรวม 3D</span>
+                </button>
+                <button data-cam="side" class="cam-preset-btn btn-tactile bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrows-left-right"></i>
+                    <span>ด้านข้าง</span>
+                </button>
+                <button data-cam="driver" class="cam-preset-btn btn-tactile bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-vr-cardboard"></i>
+                    <span>มุมมองคนขับ</span>
+                </button>
+                <button data-cam="closeup" class="cam-preset-btn btn-tactile bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-magnifying-glass-plus text-amber-400"></i>
+                    <span>ซูมกลไกยิง</span>
+                </button>
+            </div>
+
+            <!-- คำแนะนำการควบคุมกล้องมุมซ้ายล่าง (Desktop) -->
+            <div class="absolute bottom-14 left-3 z-10 hidden xl:block bg-slate-900/75 backdrop-blur-sm border border-slate-800/80 rounded-lg px-2.5 py-1 text-[11px] text-slate-400 pointer-events-none">
+                <i class="fa-solid fa-computer-mouse text-sky-400 mr-1"></i> คลิกซ้ายลาก: หมุนกล้อง • สกรอลล์: ซูม • คลิกขวา: เลื่อน • คลิกที่รางหลัง: ใส่กระสุน
+            </div>
+
+            <!-- พื้นที่ Render ของ Three.js -->
+            <div id="threeContainer" class="w-full h-full flex-1 relative cursor-grab active:cursor-grabbing"></div>
+        </div>
+
+        <!-- ฝั่งขวา/ล่าง: แผงควบคุมและปรับจูน (Control & Tuning Panel) -->
+        <aside class="w-full lg:w-96 bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-800 p-4 flex flex-col gap-3.5 overflow-y-auto z-20">
+            
+            <!-- หมวดที่ 1: ปุ่มปฏิบัติการหลัก -->
+            <div class="bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                        <i class="fa-solid fa-gamepad text-sky-400"></i> แผงควบคุมการยิง 3D
+                    </h2>
+                    <span class="text-[11px] text-slate-500">[L] โหลด • [M] มอเตอร์ • [Space] ยิง</span>
+                </div>
+
+                <!-- ปุ่มใส่กระสุน (+1 และ เต็มแม็ก 4 ลูก) -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btnLoadBall" class="btn-tactile bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-300 rounded-xl p-2.5 flex flex-col items-center justify-center gap-0.5">
+                        <div class="flex items-center gap-1.5 font-semibold text-xs sm:text-sm">
+                            <i class="fa-solid fa-circle-plus text-orange-400"></i>
+                            <span>ใส่กระสุน</span>
+                        </div>
+                        <span class="text-[10px] text-orange-400/80 font-mono-tech">+1 Ball (สูงสุด 4)</span>
+                    </button>
+
+                    <button id="btnFillBalls" class="btn-tactile bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 rounded-xl p-2.5 flex flex-col items-center justify-center gap-0.5">
+                        <div class="flex items-center gap-1.5 font-semibold text-xs sm:text-sm">
+                            <i class="fa-solid fa-layer-group text-amber-400"></i>
+                            <span>ใส่เต็มแม็ก</span>
+                        </div>
+                        <span class="text-[10px] text-amber-400/80 font-mono-tech">เติมให้ครบ 4 ลูก</span>
+                    </button>
+                </div>
+
+                <!-- ปุ่มเปิด/ปิด Flywheel -->
+                <button id="btnToggleFlywheel" class="w-full btn-tactile bg-slate-800 hover:bg-slate-750 border border-slate-700 text-slate-200 rounded-xl p-2.5 flex items-center justify-between px-4">
+                    <div class="flex items-center gap-2.5">
+                        <i id="flywheelIcon" class="fa-solid fa-fan text-lg text-sky-400"></i>
+                        <div class="text-left">
+                            <div id="flywheelBtnText" class="font-semibold text-sm">เปิด/ปิด Flywheel (Spin Motor)</div>
+                            <div id="flywheelSubText" class="text-[11px] text-slate-400 font-mono-tech">สถานะมอเตอร์: ปิดอยู่</div>
+                        </div>
+                    </div>
+                    <span id="flywheelBadge" class="px-2 py-0.5 rounded-md text-[11px] font-mono-tech bg-slate-900 text-slate-400 border border-slate-700">OFF</span>
+                </button>
+
+                <!-- แถบแสดงความเร็วรอบ RPM -->
+                <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-400">กำลังรอบ Flywheel</span>
+                        <span id="rpmBarText" class="font-mono-tech font-bold text-sky-400">0 / 2800 RPM</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                        <div id="rpmProgressBar" class="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400 w-0 transition-all duration-75"></div>
+                    </div>
+                </div>
+
+                <!-- ปุ่มยิงกระสุน (Servo Trigger) & ยิงรัวอัตโนมัติ -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="btnFire" class="col-span-2 btn-tactile bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl py-3 px-3 flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 border border-emerald-400/30 text-sm">
+                        <i class="fa-solid fa-bullseye text-base"></i>
+                        <span>ยิงกระสุน (Servo)</span>
+                    </button>
+
+                    <button id="btnAutoFire" class="btn-tactile bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-medium rounded-xl py-2.5 px-2 flex flex-col items-center justify-center text-xs">
+                        <i class="fa-solid fa-repeat mb-0.5 text-amber-400"></i>
+                        <span id="autoFireText">ยิงรัว: ปิด</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- หมวดที่ 2: ปรับจูนกลไก 3 มิติ (Real-time 3D Mechanical Tuning) -->
+            <div class="bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3.5 space-y-3.5">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i class="fa-solid fa-sliders text-sky-400"></i> ปรับจูนกลไก 3D แบบเรียลไทม์
+                </h2>
+
+                <!-- 1. ความเร็วรอบเป้าหมาย (Target RPM: 1000 - 4500 RPM) -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <label for="sliderRpm" class="text-slate-300 font-medium">ความเร็วรอบ (Target RPM)</label>
+                        <span id="valRpm" class="font-mono-tech text-sky-400 font-bold">2800 RPM</span>
+                    </div>
+                    <input id="sliderRpm" type="range" min="1000" max="4500" step="50" value="2800" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono-tech">
+                        <span>1000 RPM</span>
+                        <span>4500 RPM</span>
+                    </div>
+                </div>
+
+                <!-- 2. มุมเงยชุดยิง (Shooter Pitch Angle: 25° - 60°) -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <label for="sliderAngle" class="text-slate-300 font-medium">มุมเงยชุดยิง (Pitch Angle)</label>
+                        <span id="valAngle" class="font-mono-tech text-amber-400 font-bold">38°</span>
+                    </div>
+                    <input id="sliderAngle" type="range" min="25" max="60" step="1" value="38" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono-tech">
+                        <span>25° (พุ่งต่ำ)</span>
+                        <span>60° (ยิงโด่ง)</span>
+                    </div>
+                </div>
+
+                <!-- 3. แรงกดฮู้ดโค้ง (Hood Compression / Clearance) -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <label for="sliderCompression" class="text-slate-300 font-medium">แรงกดฮู้ดโค้ง (Hood Compression)</label>
+                        <span id="valCompression" class="font-mono-tech text-emerald-400 font-bold">75%</span>
+                    </div>
+                    <input id="sliderCompression" type="range" min="20" max="100" step="5" value="75" class="w-full">
+                    <p class="text-[11px] text-slate-400 leading-snug">
+                        ขยับระดับแผ่นฮู้ดโค้งคู่ด้านบนเข้าหาล้อ Flywheel ยิ่งกดแน่นลูกบอลยิ่งได้รับแรงส่งสูง (และกินรอบมอเตอร์มากขึ้น)
+                    </p>
+                </div>
+
+                <!-- 4. ระยะห่างห่วง (Target Distance: 1.5m - 5.0m) -->
+                <div class="space-y-1 pt-1.5 border-t border-slate-800/80">
+                    <div class="flex justify-between text-xs">
+                        <label for="sliderGoalDist" class="text-slate-300 font-medium">ระยะห่างห่วง (Target Distance)</label>
+                        <span id="valGoalDist" class="font-mono-tech text-rose-400 font-bold">3.0 m</span>
+                    </div>
+                    <input id="sliderGoalDist" type="range" min="1.5" max="5.0" step="0.1" value="3.0" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 font-mono-tech">
+                        <span>1.5 m</span>
+                        <span>5.0 m</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- คำอธิบายชิ้นส่วน 3D -->
+            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 text-xs text-slate-400 space-y-1">
+                <div class="font-semibold text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-wrench text-sky-400"></i> รายละเอียดชิ้นส่วน 3D ในโมเดล:
+                </div>
+                <ul class="list-disc list-inside space-y-0.5 text-[11px] leading-relaxed">
+                    <li><strong class="text-slate-300">ฐาน 6WD & เสาตั้ง 3 คู่:</strong> ล้อออฟโรด 6 ล้อ เกราะข้างเฉียง และเสาตั้งพร้อมปลอกแบริ่ง</li>
+                    <li><strong class="text-slate-300">รางป้อนคู่ด้านหลัง:</strong> แผ่นข้างเจาะช่องสี่เหลี่ยมลดน้ำหนัก เอียง ~50°</li>
+                    <li><strong class="text-slate-300">ชุด Servo & เฟือง 60 ฟัน:</strong> ก้านแขนกลรูปตัว L ปาดมุม กวาดดันลูกบอลเข้าหาล้อ Flywheel สีฟ้า พร้อมสันหลังกั้นลูกถัดไป</li>
+                </ul>
+            </div>
+
+        </aside>
+    </main>
+
+    <script>
+        /**
+         * ============================================================================
+         * ระบบจำลองหุ่นยนต์ยิงกระสุน 3 มิติ (3D Robotics Single Flywheel Shooter)
+         * พัฒนาด้วย Three.js r128 + OrbitControls
+         * ============================================================================
+         * พิกัดแกนในโลก 3 มิติ (Three.js Right-Handed System, หน่วยเป็นเมตร):
+         * - แกน +X : ด้านหน้าของหุ่นยนต์ (ทิศทางการยิงไปหาห่วงรับคะแนน)
+         * - แกน -X : ด้านหลังของหุ่นยนต์ (รางป้อนกระสุนเอียงขึ้นด้านหลัง)
+         * - แกน +Y : แนวตั้งชี้ขึ้นฟ้า (ความสูงจากพื้นสนาม Y = 0)
+         * - แกน ±Z : ด้านซ้าย/ขวาของหุ่นยนต์ (ความกว้างตัวถังหุ่นยนต์)
+         */
+
+        // อ้างอิง DOM Elements
+        const container = document.getElementById('threeContainer');
+        const btnLoadBall = document.getElementById('btnLoadBall');
+        const btnFillBalls = document.getElementById('btnFillBalls');
+        const btnToggleFlywheel = document.getElementById('btnToggleFlywheel');
+        const btnFire = document.getElementById('btnFire');
+        const btnAutoFire = document.getElementById('btnAutoFire');
+        const btnSlowMo = document.getElementById('btnSlowMo');
+        const btnTrajectory = document.getElementById('btnTrajectory');
+        const btnReset = document.getElementById('btnReset');
+
+        const sliderRpm = document.getElementById('sliderRpm');
+        const sliderAngle = document.getElementById('sliderAngle');
+        const sliderCompression = document.getElementById('sliderCompression');
+        const sliderGoalDist = document.getElementById('sliderGoalDist');
+
+        // ค่าคงที่ทางวิศวกรรมและฟิสิกส์ (หน่วยเมตรจริง)
+        const GRAVITY = 9.81;
+        const BALL_RADIUS = 0.0635;       // รัศมีลูกบอล ~6.35 ซม. (เส้นผ่านศูนย์กลาง 5 นิ้ว)
+        const FLYWHEEL_RADIUS = 0.0508;   // รัศมีล้อ Flywheel 2 นิ้ว (เส้นผ่านศูนย์กลาง 4 นิ้ว)
+        const MAX_AMMO = 4;               // รองรับกระสุนในรางสูงสุด 4 ลูกตามสเปก
+
+        // เรขาคณิตของชุดรางยิง (ในระบบพิกัดท้องถิ่นของ Shooter Pivot)
+        const REAR_CHUTE_LEN = 0.56;      // ความยาวรางป้อนด้านหลัง (เมตร)
+        const FRONT_CHUTE_LEN = 0.44;     // ความยาวรางยิงด้านหน้า (เมตร)
+        const CHUTE_INNER_WIDTH = 0.145;  // ความกว้างภายในราง (กว้างกว่าลูกบอล 0.127m เล็กน้อย)
+        const REAR_TILT_OFFSET_RAD = (50 * Math.PI) / 180; // มุมเอียงรางหลังขึ้นด้านบน (~50 องศา)
+
+        // สถานะของระบบจำลอง (Simulation State)
+        const state = {
+            flywheelOn: false,
+            targetRpm: 2800,
+            currentRpm: 0,
+            flywheelAngle: 0,
+            shooterPitchDeg: 38,    // มุมเงยชุดยิงด้านหน้า (25° - 60°)
+            hoodCompression: 0.75,    // แรงกดฮู้ดโค้ง (0.20 - 1.00)
+            goalDistanceM: 3.0,       // ระยะห่างห่วงจากจุดยิง (1.5m - 5.0m)
+            goalHeightM: 1.48,        // ความสูงปากห่วงจากพื้น (เมตร)
+
+            slowMotion: false,
+            showTrajectory: true,
+            autoFire: false,
+            autoFireTimer: 0,
+
+            // กลไก Servo Trigger
+            servoState: 'IDLE',       // 'IDLE' | 'PUSHING' | 'RETURNING'
+            servoProgress: 0,         // 0.0 -> 1.0
+
+            // รายการลูกบอลและอนุภาค
+            chuteBalls: [],
+            airBalls: [],
+            particles: [],
+
+            // สถิติ
+            totalShots: 0,
+            totalHits: 0,
+
+            // การโต้ตอบ 3D (Raycasting ลากห่วง / คลิกใส่กระสุน)
+            isDraggingGoal: false
+        };
+
+        // ตัวแปรหลักของ Three.js
+        let scene, camera, renderer, controls;
+        let robotRootGroup, shooterPivotGroup, curvedHoodGroup;
+        let flywheelMesh, servoGearMesh, servoLeverGroup;
+        let goalGroup, trajectoryLine, muzzleWorldMarker;
+        let rearChuteHitbox; // กล่องล่องหนสำหรับตรวจจับการคลิกที่รางหลัง
+        let ballGeometry, ballMaterial;
+        let raycaster = new THREE.Raycaster();
+        let mouseNDC = new THREE.Vector2();
+        let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.48);
+
+        // สถานะการเปลี่ยนมุมกล้องแบบนุ่มนวล (Smooth Camera Transition)
+        let cameraTween = null;
+
+        /**
+         * แสดงกล่องข้อความแจ้งเตือนแบบลอย (แทน alert)
+         */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const styles = {
+                info: 'bg-slate-800/95 border-sky-500/50 text-sky-200',
+                warn: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+                danger: 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+            };
+            const icons = {
+                info: 'fa-circle-info text-sky-400',
+                warn: 'fa-triangle-exclamation text-amber-400',
+                success: 'fa-circle-check text-emerald-400',
+                danger: 'fa-circle-xmark text-rose-400'
+            };
+            toast.className = `${styles[type] || styles.info} border px-4 py-2 rounded-xl shadow-xl backdrop-blur-md text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2300);
+        }
+
+        /**
+         * สร้างพื้นผิวลูกบอลโฟมมีลักยิ้ม (Dimpled Foam Ball Texture) แบบ Procedural
+         */
+        function createDimpledBallTexture() {
+            const cvs = document.createElement('canvas');
+            cvs.width = 256;
+            cvs.height = 128;
+            const c = cvs.getContext('2d');
+
+            // พื้นสีเหลืองส้มสดใสเหมือนลูกบอล FIRST Global
+            c.fillStyle = '#f59e0b';
+            c.fillRect(0, 0, 256, 128);
+
+            // แถบคาดให้เห็นการหมุน (Spin) ชัดเจนเวลาถ่ายภาพช้า
+            c.fillStyle = '#d97706';
+            c.fillRect(0, 56, 256, 16);
+
+            // วาดจุดลักยิ้ม (Dimples) ทั่วลูกบอล
+            for (let y = 8; y < 128; y += 16) {
+                for (let x = 8; x < 256; x += 16) {
+                    const offsetX = (Math.floor(y / 16) % 2) * 8;
+                    c.fillStyle = 'rgba(120, 53, 15, 0.35)';
+                    c.beginPath();
+                    c.arc((x + offsetX) % 256, y, 3.2, 0, Math.PI * 2);
+                    c.fill();
+                }
+            }
+            const tex = new THREE.CanvasTexture(cvs);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        /**
+         * สร้างพื้นผิวตารางสนามแข่งขันวิศวกรรม (Engineering Workshop Grid Floor)
+         */
+        function createArenaFloorTexture() {
+            const cvs = document.createElement('canvas');
+            cvs.width = 512;
+            cvs.height = 512;
+            const c = cvs.getContext('2d');
+
+            c.fillStyle = '#0f172a';
+            c.fillRect(0, 0, 512, 512);
+
+            // เส้นตารางย่อย (ทุก 0.25m)
+            c.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+            c.lineWidth = 2;
+            for (let i = 0; i <= 512; i += 64) {
+                c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 512); c.stroke();
+                c.beginPath(); c.moveTo(0, i); c.lineTo(512, i); c.stroke();
+            }
+
+            // เส้นตารางหลัก (ทุก 1.0m)
+            c.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+            c.lineWidth = 4;
+            c.strokeRect(0, 0, 512, 512);
+
+            const tex = new THREE.CanvasTexture(cvs);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(16, 16);
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        /**
+         * สร้างแผ่นป้ายตัวเลขบอกระยะบนพื้นสนาม (เช่น 1.0m, 2.0m, 3.0m...)
+         */
+        function createDistanceLabelMesh(text) {
+            const cvs = document.createElement('canvas');
+            cvs.width = 256;
+            cvs.height = 64;
+            const c = cvs.getContext('2d');
+            c.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            c.fillRect(16, 8, 224, 48);
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 3;
+            c.strokeRect(16, 8, 224, 48);
+
+            c.fillStyle = '#7dd3fc';
+            c.font = 'bold 28px "JetBrains Mono", monospace';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(text, 128, 33);
+
+            const tex = new THREE.CanvasTexture(cvs);
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.11), mat);
+            mesh.rotation.x = -Math.PI / 2;
+            return mesh;
+        }
+
+        /**
+         * ============================================================================
+         * เริ่มต้นฉาก 3 มิติ แสงเงา และกล้อง (Three.js Scene Initialization)
+         * ============================================================================
+         */
+        function initThreeScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090e1a);
+            scene.fog = new THREE.FogExp2(0x090e1a, 0.045);
+
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            camera = new THREE.PerspectiveCamera(45, w / h, 0.05, 60);
+            camera.position.set(-0.85, 1.15, 1.65);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls สำหรับหมุน ซูม เลื่อนกล้อง
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.set(0.45, 0.55, 0);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.07;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02; // ไม่ให้มุดทะลุพื้น
+            controls.minDistance = 0.35;
+            controls.maxDistance = 12;
+            controls.update();
+
+            // ยกเลิก Camera Tween หากผู้ใช้เริ่มหมุนกล้องเอง
+            controls.addEventListener('start', () => {
+                cameraTween = null;
+            });
+
+            // ระบบแสงสว่าง (Lighting Setup)
+            const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.75);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+            dirLight.position.set(2.5, 5.5, 3.2);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 16;
+            const d = 4.5;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            // แสง Rim Light สีฟ้าอ่อนช่วยขับขอบโลหะ CAD ให้คมชัด
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+            rimLight.position.set(-3.0, 2.5, -2.5);
+            scene.add(rimLight);
+
+            // สร้างพื้นสนามและป้ายระยะทาง
+            buildArenaEnvironment();
+
+            // เตรียม Geometry/Material ของลูกบอล
+            ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 28, 24);
+            ballMaterial = new THREE.MeshStandardMaterial({
+                map: createDimpledBallTexture(),
+                roughness: 0.55,
+                metalness: 0.05
+            });
+
+            // สร้างโมเดลหุ่นยนต์ 3D ตามภาพ Onshape CAD
+            buildRobot3DModel();
+
+            // สร้างห่วงรับคะแนนเป้าหมาย 3D
+            buildTargetGoal3D();
+
+            // สร้างเส้นประคาดการณ์วิถีกระสุน 3D
+            buildTrajectoryLine3D();
+        }
+
+        /**
+         * สร้างพื้นสนามวิศวกรรมและเส้นบอกระยะเป็นเมตร
+         */
+        function buildArenaEnvironment() {
+            const floorGeo = new THREE.PlaneGeometry(16, 16);
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: createArenaFloorTexture(),
+                roughness: 0.8,
+                metalness: 0.15
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // เส้นแกนกลางสนาม (Center Shooting Line)
+            const lineGeo = new THREE.PlaneGeometry(10, 0.02);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+            const centerLine = new THREE.Mesh(lineGeo, lineMat);
+            centerLine.rotation.x = -Math.PI / 2;
+            centerLine.position.set(4.0, 0.002, 0);
+            scene.add(centerLine);
+
+            // ป้ายบอกระยะทางทุกๆ 1 เมตร (วัดจากจุดปากกระบอกยิง)
+            for (let m = 1; m <= 6; m++) {
+                const label = createDistanceLabelMesh(`${m}.0 m`);
+                label.position.set(0.25 + m, 0.003, 0.52);
+                scene.add(label);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * สร้างโมเดลหุ่นยนต์ 3 มิติ (ถอดแบบจากภาพ Onshape CAD อย่างละเอียด)
+         * ============================================================================
+         */
+        function buildRobot3DModel() {
+            robotRootGroup = new THREE.Group();
+            scene.add(robotRootGroup);
+
+            // วัสดุมาตรฐานสไตล์ CAD
+            const matDarkChassis = new THREE.MeshStandardMaterial({ color: 0x262b34, roughness: 0.55, metalness: 0.4 });
+            const matArmorGrey = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.45, metalness: 0.5 });
+            const matPillarBlueGrey = new THREE.MeshStandardMaterial({ color: 0x6b8299, roughness: 0.35, metalness: 0.65 });
+            const matAluminumSide = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.75, side: THREE.DoubleSide });
+            const matBlackSlide = new THREE.MeshStandardMaterial({ color: 0x11151c, roughness: 0.65, metalness: 0.2, side: THREE.DoubleSide });
+            const matBearingChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.9 });
+            const matFlywheelBlue = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.25 });
+            const matGearYellow = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.35 });
+
+            // ------------------------------------------------------------------------
+            // 1. ฐานล้อขับเคลื่อน 6 ล้อ (6-Wheel Drive Chassis & Side Armor Skirts)
+            // ------------------------------------------------------------------------
+            const chassisW = 0.48; // ความยาวตามแกน X
+            const chassisH = 0.095;
+            const chassisD = 0.38; // ความกว้างตามแกน Z
+            const wheelRadius = 0.064;
+            const chassisCenterY = wheelRadius + 0.042;
+
+            // โครงตัวถังหลัก (Main Bellypan & Frame)
+            const baseBox = new THREE.Mesh(new THREE.BoxGeometry(chassisW, chassisH, chassisD), matDarkChassis);
+            baseBox.position.set(0, chassisCenterY, 0);
+            baseBox.castShadow = true;
+            baseBox.receiveShadow = true;
+            robotRootGroup.add(baseBox);
+
+            // แผ่นปิดเฉียงด้านหน้าตัวถัง (Front Angled Bumper Plate ตามภาพ CAD)
+            const frontSlope = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, chassisD * 0.96), matArmorGrey);
+            frontSlope.position.set(chassisW / 2 + 0.02, chassisCenterY - 0.005, 0);
+            frontSlope.rotation.z = -0.45;
+            frontSlope.castShadow = true;
+            robotRootGroup.add(frontSlope);
+
+            // ล้อขับเคลื่อน 6 ล้อ (ข้างละ 3 ล้อ: หน้า, กลาง, หลัง) พร้อมดอกยาง
+            const wheelXPositions = [-0.165, 0, 0.165];
+            const wheelZPositions = [-(chassisD / 2 + 0.032), (chassisD / 2 + 0.032)];
+            const tireGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.044, 24);
+            tireGeo.rotateX(Math.PI / 2);
+            const hubGeo = new THREE.CylinderGeometry(wheelRadius * 0.45, wheelRadius * 0.45, 0.048, 12);
+            hubGeo.rotateX(Math.PI / 2);
+            const matTire = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.85, metalness: 0.1 });
+
+            wheelZPositions.forEach(wz => {
+                wheelXPositions.forEach(wx => {
+                    const wheelGroup = new THREE.Group();
+                    const tire = new THREE.Mesh(tireGeo, matTire);
+                    tire.castShadow = true;
+                    const hub = new THREE.Mesh(hubGeo, matArmorGrey);
+                    wheelGroup.add(tire, hub);
+
+                    // เพิ่มซี่ดอกยางรอบล้อให้ดูสมจริง
+                    for (let t = 0; t < 12; t++) {
+                        const a = (t * Math.PI * 2) / 12;
+                        const lug = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.006, 0.046), matDarkChassis);
+                        lug.position.set(Math.cos(a) * wheelRadius, Math.sin(a) * wheelRadius, 0);
+                        lug.rotation.z = a;
+                        wheelGroup.add(lug);
+                    }
+
+                    wheelGroup.position.set(wx, wheelRadius, wz);
+                    robotRootGroup.add(wheelGroup);
+                });
+
+                // เกราะป้องกันด้านข้างทรงหกเหลี่ยมพร้อมเส้นสันนูน (Side Armor Skirts ตามภาพ CAD)
+                const sideZ = wz + (wz > 0 ? 0.028 : -0.028);
+                const armorShape = new THREE.Shape();
+                const hw = 0.255;
+                const hh = 0.034;
+                armorShape.moveTo(-hw, 0);
+                armorShape.lineTo(-hw + 0.06, hh);
+                armorShape.lineTo(hw - 0.06, hh);
+                armorShape.lineTo(hw, 0);
+                armorShape.lineTo(hw - 0.06, -hh);
+                armorShape.lineTo(-hw + 0.06, -hh);
+                armorShape.closePath();
+
+                const armorGeo = new THREE.ExtrudeGeometry(armorShape, { depth: 0.008, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002 });
+                const armorMesh = new THREE.Mesh(armorGeo, matArmorGrey);
+                armorMesh.position.set(0, wheelRadius + 0.005, sideZ - 0.004);
+                armorMesh.castShadow = true;
+                robotRootGroup.add(armorMesh);
+            });
+
+            // ------------------------------------------------------------------------
+            // 2. โครงเสาตั้งอะลูมิเนียม 3 คู่ (6 เสา) พร้อมปลอกแบริ่ง (Bearings/Collars)
+            // ------------------------------------------------------------------------
+            const topChassisY = chassisCenterY + chassisH / 2;
+            const pillarXSpecs = [
+                { x: -0.145, h: 0.24 }, // เสาคู่หลัง
+                { x: -0.025, h: 0.27 }, // เสาคู่กลาง
+                { x:  0.115, h: 0.21 }  // เสาคู่หน้า
+            ];
+            const pillarZOffsets = [-0.115, 0.115];
+            const bearingGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.026, 16);
+            bearingGeo.rotateX(Math.PI / 2);
+
+            pillarZOffsets.forEach(pz => {
+                pillarXSpecs.forEach(spec => {
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.036, spec.h, 0.014), matPillarBlueGrey);
+                    pillar.position.set(spec.x, topChassisY + spec.h / 2, pz);
+                    pillar.castShadow = true;
+                    robotRootGroup.add(pillar);
+
+                    // วงแหวนแบริ่งและเพลาจุดยึดตามตำแหน่งใน CAD
+                    const jointHeights = [0.025, spec.h * 0.52, spec.h - 0.025];
+                    jointHeights.forEach(jh => {
+                        const bearing = new THREE.Mesh(bearingGeo, matBearingChrome);
+                        bearing.position.set(spec.x, topChassisY + jh, pz);
+                        robotRootGroup.add(bearing);
+                    });
+                });
+            });
+
+            // คานเพลาขวางเชื่อมเสาคู่ซ้าย-ขวา (Cross Shafts)
+            const crossShaft1 = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 12), matBearingChrome);
+            crossShaft1.rotation.x = Math.PI / 2;
+            crossShaft1.position.set(-0.025, topChassisY + 0.24, 0);
+            robotRootGroup.add(crossShaft1);
+
+            // ------------------------------------------------------------------------
+            // 3. ชุดโครงสร้างส่วนบนที่ปรับมุมเงยได้ (Shooter & Chute Pivot Group)
+            // ------------------------------------------------------------------------
+            shooterPivotGroup = new THREE.Group();
+            // จุดหมุนหลักอยู่บริเวณยอดเสาคู่กลาง
+            shooterPivotGroup.position.set(-0.025, topChassisY + 0.23, 0);
+            robotRootGroup.add(shooterPivotGroup);
+
+            // 3.1 รางป้อนกระสุนคู่ด้านหลัง (Twin Angled Rear Hopper Chutes เจาะช่องสี่เหลี่ยม)
+            const rearAssembly = new THREE.Group();
+            // มุมเอียงขึ้นด้านหลังซ้าย (~50 องศาจากแนวนอนด้านหลัง)
+            rearAssembly.rotation.z = -REAR_TILT_OFFSET_RAD;
+            shooterPivotGroup.add(rearAssembly);
+
+            // พื้นสไลด์สีดำด้านหลัง (Black Conveyor/Slide Floor)
+            const rearFloor = new THREE.Mesh(
+                new THREE.BoxGeometry(REAR_CHUTE_LEN, 0.008, CHUTE_INNER_WIDTH + 0.01),
+                matBlackSlide
+            );
+            rearFloor.position.set(-REAR_CHUTE_LEN / 2, -0.004, 0);
+            rearFloor.castShadow = true;
+            rearFloor.receiveShadow = true;
+            rearAssembly.add(rearFloor);
+
+            // แผ่นผนังข้างเจาะช่องสี่เหลี่ยมลดน้ำหนัก (Perforated Side Plates) ทั้ง 2 ข้าง
+            const wallH = 0.088;
+            const holeCount = 5;
+            const rearWallPlateGeo = createPerforatedWallGeometry(REAR_CHUTE_LEN, wallH, 0.006, holeCount);
+            [-1, 1].forEach(side => {
+                const wall = new THREE.Mesh(rearWallPlateGeo, matAluminumSide);
+                // จัดวางให้แผ่นผนังเริ่มจาก Throat (x=0) ยาวไปด้านหลัง (x=-REAR_CHUTE_LEN)
+                wall.position.set(-REAR_CHUTE_LEN, 0, side * (CHUTE_INNER_WIDTH / 2) - 0.003);
+                wall.castShadow = true;
+                rearAssembly.add(wall);
+            });
+
+            // Hitbox ล่องหนบนรางหลังเพื่อให้ผู้ใช้คลิกบนโมเดล 3D เพื่อหย่อนกระสุนได้โดยตรง
+            rearChuteHitbox = new THREE.Mesh(
+                new THREE.BoxGeometry(REAR_CHUTE_LEN, 0.14, CHUTE_INNER_WIDTH + 0.04),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            rearChuteHitbox.position.set(-REAR_CHUTE_LEN / 2, 0.06, 0);
+            rearAssembly.add(rearChuteHitbox);
+
+            // 3.2 รางยิงด้านหน้า (Front Shooter Channel)
+            // พื้นรางยิงด้านหน้า (เว้นช่องเปิดตรงกลางให้ล้อ Flywheel โผล่ขึ้นมาสัมผัสลูกบอล)
+            const frontFloor1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.008, CHUTE_INNER_WIDTH), matBlackSlide);
+            frontFloor1.position.set(0.07, -0.004, 0);
+            shooterPivotGroup.add(frontFloor1);
+
+            const frontFloor2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.008, CHUTE_INNER_WIDTH), matBlackSlide);
+            frontFloor2.position.set(FRONT_CHUTE_LEN - 0.065, -0.004, 0);
+            shooterPivotGroup.add(frontFloor2);
+
+            // ผนังข้างรางยิงด้านหน้า (เจาะช่องสี่เหลี่ยมตามภาพ CAD)
+            const frontWallGeo = createPerforatedWallGeometry(FRONT_CHUTE_LEN, 0.078, 0.006, 4);
+            [-1, 1].forEach(side => {
+                const fWall = new THREE.Mesh(frontWallGeo, matAluminumSide);
+                fWall.position.set(0, -0.015, side * (CHUTE_INNER_WIDTH / 2) - 0.003);
+                fWall.castShadow = true;
+                shooterPivotGroup.add(fWall);
+            });
+
+            // 3.3 แผ่นฮู้ดโค้งคู่ด้านบน (Twin Large Curved Metallic Arc Hoods)
+            // แยกเป็น Group เพื่อขยับขึ้นลงตามค่าแรงกดฮู้ด (Hood Compression) ได้จริง!
+            curvedHoodGroup = new THREE.Group();
+            shooterPivotGroup.add(curvedHoodGroup);
+
+            const hoodShape = new THREE.Shape();
+            const hoodStartX = 0.02;
+            const hoodEndX = FRONT_CHUTE_LEN + 0.01;
+            const hoodSpan = hoodEndX - hoodStartX;
+            // วาดส่วนโค้งด้านล่าง (ที่ลูกบอลกลิ้งสัมผัส) และส่วนโค้งนูนใหญ่ด้านบนตามภาพ CAD
+            hoodShape.moveTo(hoodStartX, 0.118);
+            hoodShape.quadraticCurveTo(hoodStartX + hoodSpan * 0.5, 0.135, hoodEndX, 0.112);
+            hoodShape.lineTo(hoodEndX, 0.130);
+            hoodShape.quadraticCurveTo(hoodStartX + hoodSpan * 0.45, 0.255, hoodStartX, 0.138);
+            hoodShape.closePath();
+
+            const hoodPlateGeo = new THREE.ExtrudeGeometry(hoodShape, {
+                depth: 0.007,
+                bevelEnabled: true,
+                bevelSize: 0.0015,
+                bevelThickness: 0.0015
+            });
+
+            // แผ่นปีกโค้งคู่ซ้าย-ขวา
+            [-1, 1].forEach(side => {
+                const hoodWing = new THREE.Mesh(hoodPlateGeo, matAluminumSide);
+                hoodWing.position.set(0, 0, side * (CHUTE_INNER_WIDTH / 2 - 0.008) - 0.0035);
+                hoodWing.castShadow = true;
+                curvedHoodGroup.add(hoodWing);
+            });
+
+            // แผ่นหลังคาโค้งเชื่อมตรงกลางระหว่างฮู้ดคู่ (Curved Top Roof Sheet)
+            const roofSegments = 16;
+            for (let i = 0; i < roofSegments; i++) {
+                const t1 = i / roofSegments;
+                const t2 = (i + 1) / roofSegments;
+                const x1 = hoodStartX + t1 * hoodSpan;
+                const x2 = hoodStartX + t2 * hoodSpan;
+                // สมการเส้นโค้ง Quadratic Bezier เดียวกับขอบบนของฮู้ด
+                const y1 = (1 - t1) * (1 - t1) * 0.138 + 2 * (1 - t1) * t1 * 0.255 + t1 * t1 * 0.130;
+                const y2 = (1 - t2) * (1 - t2) * 0.138 + 2 * (1 - t2) * t2 * 0.255 + t2 * t2 * 0.130;
+                const segLen = Math.hypot(x2 - x1, y2 - y1);
+                const segAngle = Math.atan2(y2 - y1, x2 - x1);
+
+                const roofSeg = new THREE.Mesh(
+                    new THREE.BoxGeometry(segLen + 0.003, 0.005, CHUTE_INNER_WIDTH - 0.01),
+                    matPillarBlueGrey
+                );
+                roofSeg.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
+                roofSeg.rotation.z = segAngle;
+                roofSeg.castShadow = true;
+                curvedHoodGroup.add(roofSeg);
+            }
+
+            // จุดอ้างอิงปากกระบอกยิง (Muzzle Exit Marker - ใช้คำนวณพิกัดโลกจริงตอนปล่อยกระสุน)
+            muzzleWorldMarker = new THREE.Object3D();
+            muzzleWorldMarker.position.set(FRONT_CHUTE_LEN, BALL_RADIUS, 0);
+            shooterPivotGroup.add(muzzleWorldMarker);
+
+            // ------------------------------------------------------------------------
+            // 4. ล้อ Single Flywheel สีฟ้าสด + มอเตอร์ขับเคลื่อนด้านข้าง
+            // ------------------------------------------------------------------------
+            const flywheelX = 0.22;
+            const flywheelY = -(FLYWHEEL_RADIUS - 0.016); // โผล่พ้นพื้นรางขึ้นมา 1.6 ซม. เพื่อบีบอัดลูกบอล
+
+            flywheelMesh = new THREE.Group();
+            flywheelMesh.position.set(flywheelX, flywheelY, 0);
+            shooterPivotGroup.add(flywheelMesh);
+
+            // ตัวกระบอกล้อ Flywheel สีฟ้า (กว้างเต็มราง)
+            const fwCylGeo = new THREE.CylinderGeometry(FLYWHEEL_RADIUS, FLYWHEEL_RADIUS, CHUTE_INNER_WIDTH - 0.012, 32);
+            fwCylGeo.rotateX(Math.PI / 2);
+            const fwCyl = new THREE.Mesh(fwCylGeo, matFlywheelBlue);
+            fwCyl.castShadow = true;
+            flywheelMesh.add(fwCyl);
+
+            // ซี่ล้อและร่องยางด้านข้างเพื่อให้มองเห็นความเร็วรอบการหมุนชัดเจน
+            for (let s = 0; s < 6; s++) {
+                const a = (s * Math.PI) / 3;
+                const spoke = new THREE.Mesh(
+                    new THREE.BoxGeometry(FLYWHEEL_RADIUS * 1.85, 0.008, CHUTE_INNER_WIDTH - 0.006),
+                    matDarkChassis
+                );
+                spoke.rotation.z = a;
+                flywheelMesh.add(spoke);
+            }
+
+            // เพลาและชุดมอเตอร์ขับเคลื่อน Flywheel ติดตั้งด้านข้างขวา (+Z)
+            const fwShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 16), matBearingChrome);
+            fwShaft.rotation.x = Math.PI / 2;
+            fwShaft.position.set(flywheelX, flywheelY, 0.02);
+            shooterPivotGroup.add(fwShaft);
+
+            const driveMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.075, 20), matDarkChassis);
+            driveMotor.rotation.x = Math.PI / 2;
+            driveMotor.position.set(flywheelX, flywheelY, 0.125);
+            driveMotor.castShadow = true;
+            shooterPivotGroup.add(driveMotor);
+
+            // ------------------------------------------------------------------------
+            // 5. กลไก Servo Trigger + เฟือง 60 ฟัน + แขนกลรูปตัว L ปาดมุม (FIRST Global Style)
+            // ------------------------------------------------------------------------
+            const servoX = -0.005;
+            const servoY = 0.115;
+
+            // ตัวมอเตอร์ Servo สีดำติดด้านข้างชุดยิง
+            const servoBody = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.036, 0.024), matDarkChassis);
+            servoBody.position.set(servoX, servoY, CHUTE_INNER_WIDTH / 2 + 0.016);
+            shooterPivotGroup.add(servoBody);
+
+            // เฟืองขับ 60 ฟัน (60-Tooth Gear) ที่หมุนตาม Servo
+            servoGearMesh = createSpurGearMesh(0.028, 24, 0.008, matGearYellow);
+            servoGearMesh.position.set(servoX, servoY, CHUTE_INNER_WIDTH / 2 + 0.032);
+            shooterPivotGroup.add(servoGearMesh);
+
+            // เพลาหมุนของแขน Servo Trigger
+            const triggerShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, CHUTE_INNER_WIDTH + 0.07, 12), matBearingChrome);
+            triggerShaft.rotation.x = Math.PI / 2;
+            triggerShaft.position.set(servoX, servoY, 0);
+            shooterPivotGroup.add(triggerShaft);
+
+            // แขนกลรูปตัว L ปาดมุม (Swinging L-Shaped Corner-Cut Lever Arm)
+            servoLeverGroup = new THREE.Group();
+            servoLeverGroup.position.set(servoX, servoY, 0);
+            shooterPivotGroup.add(servoLeverGroup);
+
+            const leverShape = new THREE.Shape();
+            // วาดรูปตัว L ปาดมุม: ขาหน้าใช้ดันลูกบอล ขาหลังโค้งกั้นลูกบอลถัดไปในราง
+            leverShape.moveTo(-0.012, 0.012);
+            leverShape.lineTo(0.014, 0.012);
+            leverShape.lineTo(0.048, -0.055);  // ขาหน้าปาดมุมสำหรับดันลูกบอล
+            leverShape.lineTo(0.028, -0.068);
+            leverShape.lineTo(0.002, -0.022);
+            leverShape.lineTo(-0.045, -0.036); // ขาหลังรูปตัว L สำหรับกั้นลูกที่ 2
+            leverShape.lineTo(-0.048, -0.018);
+            leverShape.closePath();
+
+            const leverGeo = new THREE.ExtrudeGeometry(leverShape, {
+                depth: CHUTE_INNER_WIDTH * 0.65,
+                bevelEnabled: true,
+                bevelSize: 0.002,
+                bevelThickness: 0.002
+            });
+            leverGeo.translate(0, 0, -(CHUTE_INNER_WIDTH * 0.65) / 2);
+            const leverMesh = new THREE.Mesh(leverGeo, matGearYellow);
+            leverMesh.castShadow = true;
+            servoLeverGroup.add(leverMesh);
+
+            // อัปเดตมุมเงยและระยะฮู้ดเริ่มต้น
+            updateShooterGeometryFromState();
+        }
+
+        /**
+         * สร้าง Geometry แผ่นผนังโลหะเจาะช่องสี่เหลี่ยมลดน้ำหนัก (ตามภาพ Onshape CAD)
+         */
+        function createPerforatedWallGeometry(length, height, thickness, holeCount) {
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0);
+            shape.lineTo(length, 0);
+            shape.lineTo(length, height);
+            shape.lineTo(0, height);
+            shape.closePath();
+
+            // เจาะรูสี่เหลี่ยมเรียงตามความยาวแผ่น
+            const marginX = length * 0.12;
+            const usableLen = length - marginX * 2;
+            const stepX = usableLen / Math.max(1, holeCount - 1);
+            const holeW = Math.min(0.036, stepX * 0.45);
+            const holeH = height * 0.42;
+            const holeY = (height - holeH) / 2;
+
+            for (let i = 0; i < holeCount; i++) {
+                const hx = marginX + i * stepX - holeW / 2;
+                const hole = new THREE.Path();
+                hole.moveTo(hx, holeY);
+                hole.lineTo(hx + holeW, holeY);
+                hole.lineTo(hx + holeW, holeY + holeH);
+                hole.lineTo(hx, holeY + holeH);
+                hole.closePath();
+                shape.holes.push(hole);
+            }
+
+            return new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+        }
+
+        /**
+         * สร้างเฟืองฟันตรง (Spur Gear) สำหรับชุด Servo Trigger
+         */
+        function createSpurGearMesh(radius, teeth, thickness, material) {
+            const shape = new THREE.Shape();
+            const step = (Math.PI * 2) / teeth;
+            const innerR = radius * 0.84;
+            for (let i = 0; i < teeth; i++) {
+                const a1 = i * step;
+                const a2 = a1 + step * 0.25;
+                const a3 = a1 + step * 0.55;
+                const a4 = a1 + step * 0.8;
+                if (i === 0) shape.moveTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+                else shape.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+                shape.lineTo(Math.cos(a2) * radius, Math.sin(a2) * radius);
+                shape.lineTo(Math.cos(a3) * radius, Math.sin(a3) * radius);
+                shape.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+            }
+            shape.closePath();
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+            geo.translate(0, 0, -thickness / 2);
+            return new THREE.Mesh(geo, material);
+        }
+
+        /**
+         * สร้างห่วงรับคะแนนเป้าหมาย 3 มิติ (Elevated 3D Scoring Hoop & Backboard)
+         */
+        function buildTargetGoal3D() {
+            goalGroup = new THREE.Group();
+            scene.add(goalGroup);
+
+            const rimRadius = 0.24; // เส้นผ่านศูนย์กลางปากห่วง ~48 ซม.
+            const tubeRadius = 0.016;
+
+            // 1. ห่วงสีส้มแดงสดใส (Torus Ring)
+            const rimGeo = new THREE.TorusGeometry(rimRadius, tubeRadius, 16, 40);
+            rimGeo.rotateX(Math.PI / 2);
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.4 });
+            const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+            rimMesh.castShadow = true;
+            goalGroup.add(rimMesh);
+
+            // 2. กรวยตาข่ายรับลูกบอล (Net / Funnel Sensor)
+            const netGeo = new THREE.CylinderGeometry(rimRadius * 0.96, rimRadius * 0.65, 0.36, 20, 1, true);
+            const netMat = new THREE.MeshBasicMaterial({
+                color: 0xe2e8f0,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.35
+            });
+            const netMesh = new THREE.Mesh(netGeo, netMat);
+            netMesh.position.y = -0.18;
+            goalGroup.add(netMesh);
+
+            // 3. แป้นหลังใสขอบขาว (Polycarbonate Backboard)
+            const bbGeo = new THREE.BoxGeometry(0.02, 0.52, 0.76);
+            const bbMat = new THREE.MeshStandardMaterial({
+                color: 0x94a3b8,
+                transparent: true,
+                opacity: 0.32,
+                roughness: 0.15,
+                metalness: 0.2
+            });
+            const backboard = new THREE.Mesh(bbGeo, bbMat);
+            backboard.position.set(rimRadius + 0.04, 0.18, 0);
+            goalGroup.add(backboard);
+
+            // กรอบเส้นขอบแป้นหลัง
+            const bbEdges = new THREE.LineSegments(
+                new THREE.EdgesGeometry(bbGeo),
+                new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+            );
+            bbEdges.position.copy(backboard.position);
+            goalGroup.add(bbEdges);
+
+            // 4. เสาตั้งพื้นรองรับห่วงรับคะแนน
+            const poleHeight = state.goalHeightM + 0.18;
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.032, 0.038, poleHeight, 16),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 })
+            );
+            pole.position.set(rimRadius + 0.08, -state.goalHeightM + poleHeight / 2, 0);
+            pole.castShadow = true;
+            goalGroup.add(pole);
+
+            // ฐานเหล็กถ่วงน้ำหนักที่พื้น
+            const basePlate = new THREE.Mesh(
+                new THREE.BoxGeometry(0.45, 0.03, 0.45),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 })
+            );
+            basePlate.position.set(rimRadius + 0.08, -state.goalHeightM + 0.015, 0);
+            basePlate.receiveShadow = true;
+            goalGroup.add(basePlate);
+
+            updateGoalPositionFromState();
+        }
+
+        /**
+         * สร้างเส้นประคาดการณ์วิถีกระสุน 3 มิติ (3D Trajectory Prediction Line)
+         */
+        function buildTrajectoryLine3D() {
+            const maxPoints = 80;
+            const positions = new Float32Array(maxPoints * 3);
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const mat = new THREE.LineDashedMaterial({
+                color: 0x38bdf8,
+                dashSize: 0.08,
+                gapSize: 0.05,
+                transparent: true,
+                opacity: 0.75
+            });
+            trajectoryLine = new THREE.Line(geo, mat);
+            trajectoryLine.frustumCulled = false;
+            scene.add(trajectoryLine);
+        }
+
+        /**
+         * อัปเดตตำแหน่งและมุมเอียงของชิ้นส่วน 3D เมื่อผู้ใช้เลื่อน Slider
+         */
+        function updateShooterGeometryFromState() {
+            if (!shooterPivotGroup) return;
+            // หมุนชุดยิงตามมุม Pitch (องศา -> เรเดียน)
+            shooterPivotGroup.rotation.z = (state.shooterPitchDeg * Math.PI) / 180;
+
+            // ขยับแผ่นฮู้ดโค้งคู่ตามค่าแรงกด (Hood Compression: 100% = กดแนบแน่น, 20% = ยกสูงขึ้น 2.2 ซม.)
+            const hoodLift = (1.0 - state.hoodCompression) * 0.022;
+            curvedHoodGroup.position.y = hoodLift;
+        }
+
+        function updateGoalPositionFromState() {
+            if (!goalGroup) return;
+            // คำนวณพิกัด X ของห่วงโดยอ้างอิงจากระยะห่างหน้าตัวหุ่นยนต์
+            goalGroup.position.set(0.25 + state.goalDistanceM, state.goalHeightM, 0);
+        }
+
+        /**
+         * ============================================================================
+         * ลอจิกการคำนวณฟิสิกส์และกลไกการยิง (3D Physics & Mechanical Simulation)
+         * ============================================================================
+         */
+        function calculateExitVelocity(rpm) {
+            if (rpm <= 100) return 0;
+            const omega = (2 * Math.PI * rpm) / 60;
+            const rimSurfaceSpeed = omega * FLYWHEEL_RADIUS;
+            // สัมประสิทธิ์การส่งถ่ายพลังงานขึ้นอยู่กับแรงกดฮู้ดโค้ง (Hood Compression)
+            const efficiency = 0.44 + state.hoodCompression * 0.28;
+            return rimSurfaceSpeed * efficiency;
+        }
+
+        /**
+         * หย่อนกระสุนเข้าทางรางป้อนด้านหลัง (+1 ลูก)
+         */
+        function loadBall(silent = false) {
+            if (state.chuteBalls.length >= MAX_AMMO) {
+                if (!silent) showToast('รางป้อนเต็มแล้ว (สูงสุด 4 ลูก)', 'warn');
+                return false;
+            }
+
+            const highestDist = state.chuteBalls.reduce((max, b) => Math.max(max, b.distFromThroat), 0);
+            const spawnDist = Math.max(REAR_CHUTE_LEN - BALL_RADIUS, highestDist + BALL_RADIUS * 2.08);
+
+            const mesh = new THREE.Mesh(ballGeometry, ballMaterial);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            shooterPivotGroup.add(mesh);
+
+            state.chuteBalls.push({
+                mesh,
+                distFromThroat: spawnDist,
+                vel: 0,
+                spinAngle: Math.random() * Math.PI * 2,
+                stage: 'CHUTE',
+                feedDist: 0
+            });
+
+            updateHud();
+            return true;
+        }
+
+        /**
+         * เติมกระสุนให้เต็มแม็ก (4 ลูก)
+         */
+        function fillAllBalls() {
+            let added = 0;
+            while (state.chuteBalls.length < MAX_AMMO) {
+                if (loadBall(true)) added++;
+                else break;
+            }
+            if (added > 0) {
+                showToast(`เติมกระสุนเพิ่ม ${added} ลูก (ครบ 4 ลูกเต็มราง)`, 'info');
+            } else {
+                showToast('กระสุนเต็มราง 4 ลูกอยู่แล้ว', 'warn');
+            }
+        }
+
+        /**
+         * สั่งงานแขน Servo Trigger เพื่อดันลูกบอลเข้าหา Flywheel
+         */
+        function triggerFire() {
+            if (state.servoState !== 'IDLE') return;
+
+            if (state.chuteBalls.length === 0) {
+                showToast('ไม่มีกระสุนในราง! กด "ใส่กระสุน" หรือคลิกที่รางหลัง', 'warn');
+                state.servoState = 'PUSHING';
+                state.servoProgress = 0;
+                return;
+            }
+
+            if (!state.flywheelOn && state.currentRpm < 200) {
+                showToast('คำเตือน: มอเตอร์ Flywheel ปิดอยู่ ลูกบอลจะกลิ้งตกหน้าหุ่น!', 'danger');
+            }
+
+            state.servoState = 'PUSHING';
+            state.servoProgress = 0;
+        }
+
+        /**
+         * อัปเดตฟิสิกส์ทั้งหมดในแต่ละเฟรม
+         */
+        function updatePhysics(rawDt) {
+            const dt = Math.min(rawDt, 0.05) * (state.slowMotion ? 0.25 : 1.0);
+
+            // 1. เร่ง/ชะลอความเร็วรอบ Flywheel (Motor Spin-up / Inertia)
+            const target = state.flywheelOn ? state.targetRpm : 0;
+            const accel = state.flywheelOn ? 2400 : 1000;
+            if (state.currentRpm < target) {
+                state.currentRpm = Math.min(target, state.currentRpm + accel * dt);
+            } else if (state.currentRpm > target) {
+                state.currentRpm = Math.max(target, state.currentRpm - accel * dt);
+            }
+
+            // หมุนล้อ Flywheel สีฟ้า (หมุนทวนเข็มนาฬิกาเมื่อมองจากด้านข้างเพื่อดีดลูกไปทาง +X)
+            const omega = (state.currentRpm * 2 * Math.PI) / 60;
+            state.flywheelAngle -= omega * dt;
+            if (flywheelMesh) flywheelMesh.rotation.z = state.flywheelAngle;
+
+            // 2. แอนิเมชันแขนกล Servo Trigger และเฟือง 60 ฟัน
+            if (state.servoState === 'PUSHING') {
+                state.servoProgress += 4.5 * dt;
+                if (state.servoProgress >= 1.0) {
+                    state.servoProgress = 1.0;
+                    state.servoState = 'RETURNING';
+                }
+            } else if (state.servoState === 'RETURNING') {
+                state.servoProgress -= 3.4 * dt;
+                if (state.servoProgress <= 0) {
+                    state.servoProgress = 0;
+                    state.servoState = 'IDLE';
+                }
+            }
+
+            // หมุนแขนกลรูปตัว L และเฟือง 60 ฟันตามความคืบหน้าของ Servo
+            if (servoLeverGroup && servoGearMesh) {
+                const swingAngle = state.servoProgress * 0.92; // กวาดไปข้างหน้า ~53 องศา
+                servoLeverGroup.rotation.z = swingAngle;
+                servoGearMesh.rotation.z = -swingAngle * 1.5;
+            }
+
+            // โหมดยิงรัวอัตโนมัติ (Auto Burst)
+            if (state.autoFire) {
+                state.autoFireTimer += dt;
+                if (state.autoFireTimer >= 0.6 && state.servoState === 'IDLE') {
+                    state.autoFireTimer = 0;
+                    if (state.chuteBalls.length > 0 && state.flywheelOn && state.currentRpm >= state.targetRpm * 0.88) {
+                        triggerFire();
+                    }
+                }
+            }
+
+            // 3. การเคลื่อนที่ของกระสุนในรางป้อน (Chute Balls)
+            state.chuteBalls.sort((a, b) => a.distFromThroat - b.distFromThroat);
+            const effectiveSlopeRad = Math.max(0.15, REAR_TILT_OFFSET_RAD - (state.shooterPitchDeg * Math.PI) / 180);
+            const chuteGravity = GRAVITY * Math.sin(effectiveSlopeRad) * 1.65;
+            const minSpacing = BALL_RADIUS * 2.02;
+
+            for (let i = 0; i < state.chuteBalls.length; i++) {
+                const b = state.chuteBalls[i];
+
+                if (b.stage === 'CHUTE') {
+                    // ไหลลงตามแรงโน้มถ่วงสู่จุดก้นราง (distFromThroat = 0)
+                    b.vel -= chuteGravity * dt;
+                    b.distFromThroat += b.vel * dt;
+                    b.spinAngle += (b.vel * dt) / BALL_RADIUS;
+
+                    // ชนต่อแถวกับลูกด้านล่าง (Queue Collision)
+                    if (i > 0) {
+                        const prev = state.chuteBalls[i - 1];
+                        if (prev.stage === 'CHUTE') {
+                            const limit = prev.distFromThroat + minSpacing;
+                            if (b.distFromThroat < limit) {
+                                b.distFromThroat = limit;
+                                b.vel = Math.max(0, prev.vel);
+                            }
+                        } else {
+                            // ลูกที่ 0 กำลังถูกยิง ขาหลังของแขน Servo รูปตัว L จะกั้นลูกที่ 1 ไว้!
+                            const gateStop = minSpacing * 0.96;
+                            if (b.distFromThroat < gateStop) {
+                                b.distFromThroat = gateStop;
+                                b.vel = 0;
+                            }
+                        }
+                    } else {
+                        // ลูกบอลลูกแรกสุดมารอที่ห้องยิง
+                        if (b.distFromThroat <= 0) {
+                            b.distFromThroat = 0;
+                            b.vel = 0;
+                        }
+
+                        // เมื่อแขน Servo กวาดดัน ให้ป้อนลูกบอลเข้าสู่รางยิงด้านหน้า
+                        if (state.servoState === 'PUSHING' && state.servoProgress > 0.22 && b.distFromThroat < BALL_RADIUS * 0.8) {
+                            b.stage = 'FEEDING';
+                            b.feedDist = 0;
+                        }
+                    }
+
+                    // อัปเดตตำแหน่ง 3D บนรางด้านหลัง (หมุนตาม REAR_TILT_OFFSET_RAD)
+                    const angleBack = Math.PI - REAR_TILT_OFFSET_RAD;
+                    const localX = Math.cos(angleBack) * b.distFromThroat + Math.sin(REAR_TILT_OFFSET_RAD) * BALL_RADIUS;
+                    const localY = Math.sin(angleBack) * b.distFromThroat + Math.cos(REAR_TILT_OFFSET_RAD) * BALL_RADIUS;
+                    b.mesh.position.set(localX, localY, 0);
+                    b.mesh.rotation.z = b.spinAngle;
+
+                } else if (b.stage === 'FEEDING') {
+                    // กำลังวิ่งผ่านล้อ Flywheel และฮู้ดโค้งด้านหน้า
+                    const engagePoint = 0.16;
+                    if (b.feedDist < engagePoint) {
+                        b.feedDist += 1.25 * dt;
+                    } else {
+                        const exitVel = Math.max(1.5, calculateExitVelocity(state.currentRpm));
+                        const shootTrackSpeed = Math.max(1.0, exitVel * 0.72);
+                        b.feedDist += shootTrackSpeed * dt;
+                        b.spinAngle -= (shootTrackSpeed * dt) / BALL_RADIUS * 1.4;
+                    }
+
+                    b.mesh.position.set(b.feedDist, BALL_RADIUS, 0);
+                    b.mesh.rotation.z = b.spinAngle;
+
+                    // เมื่อพ้นปากกระบอกยิง (FRONT_CHUTE_LEN) -> ปล่อยสู่อากาศแบบ 3D Projectile!
+                    if (b.feedDist >= FRONT_CHUTE_LEN) {
+                        launchBallTo3DAir(b);
+                        state.chuteBalls.splice(i, 1);
+                        i--;
+                    }
+                }
+            }
+
+            // 4. อัปเดตการเคลื่อนที่ 3D ของกระสุนที่ลอยอยู่ในอากาศ (Air Balls)
+            const goalX = goalGroup.position.x;
+            const goalY = goalGroup.position.y;
+            const rimR = 0.24;
+
+            for (let i = state.airBalls.length - 1; i >= 0; i--) {
+                const ab = state.airBalls[i];
+                ab.prevPos.copy(ab.mesh.position);
+
+                // แรงต้านอากาศ + แรงโน้มถ่วง + Magnus Lift จาก Backspin
+                const drag = 0.996;
+                ab.vel.multiplyScalar(drag);
+                ab.vel.y -= GRAVITY * dt;
+                ab.vel.y += (ab.backspin * 0.00045) * dt; // Magnus lift
+
+                ab.mesh.position.addScaledVector(ab.vel, dt);
+                ab.mesh.rotation.z -= ab.backspin * 0.08 * dt;
+
+                // อัปเดตเส้นแสงหางกระสุน 3D (Trail Ribbon)
+                updateBallTrail3D(ab);
+
+                // ตรวจสอบการลงห่วงรับคะแนน (Scoring Detection)
+                if (!ab.scored && ab.vel.y < 0 && ab.prevPos.y >= goalY && ab.mesh.position.y <= goalY) {
+                    const distFromGoalCenter = Math.hypot(ab.mesh.position.x - goalX, ab.mesh.position.z);
+                    if (distFromGoalCenter < rimR - BALL_RADIUS * 0.35) {
+                        ab.scored = true;
+                        state.totalHits++;
+                        ab.trailMat.color.setHex(0x10b981); // เปลี่ยนเส้นแสงเป็นสีเขียวมรกตเมื่อลงห่วง
+                        spawn3DParticles(ab.mesh.position, 0x10b981, 20);
+                        showToast('เยี่ยมมาก! ยิงลงห่วงสำเร็จ (+1 คะแนน)', 'success');
+                    }
+                }
+
+                // ตรวจสอบการชนแป้นหลัง (Backboard Collision)
+                const bbX = goalX + rimR + 0.03;
+                if (Math.abs(ab.mesh.position.z) < 0.38 && ab.mesh.position.y > goalY - 0.08 && ab.mesh.position.y < goalY + 0.44) {
+                    if (ab.mesh.position.x + BALL_RADIUS > bbX && ab.prevPos.x + BALL_RADIUS <= bbX + 0.05) {
+                        ab.mesh.position.x = bbX - BALL_RADIUS;
+                        ab.vel.x = -Math.abs(ab.vel.x) * 0.62;
+                    }
+                }
+
+                // ตรวจสอบการชนขอบห่วง (Rim Ring Bounce)
+                const dxRim = ab.mesh.position.x - goalX;
+                const dzRim = ab.mesh.position.z;
+                const horizDist = Math.hypot(dxRim, dzRim);
+                if (horizDist > 0.001) {
+                    const nearestRimX = goalX + (dxRim / horizDist) * rimR;
+                    const nearestRimZ = (dzRim / horizDist) * rimR;
+                    const distToTube = Math.hypot(ab.mesh.position.x - nearestRimX, ab.mesh.position.y - goalY, ab.mesh.position.z - nearestRimZ);
+                    const minTubeDist = BALL_RADIUS + 0.016;
+                    if (distToTube < minTubeDist && distToTube > 0.0001) {
+                        const nx = (ab.mesh.position.x - nearestRimX) / distToTube;
+                        const ny = (ab.mesh.position.y - goalY) / distToTube;
+                        const nz = (ab.mesh.position.z - nearestRimZ) / distToTube;
+                        ab.mesh.position.set(nearestRimX + nx * minTubeDist, goalY + ny * minTubeDist, nearestRimZ + nz * minTubeDist);
+                        const dot = ab.vel.x * nx + ab.vel.y * ny + ab.vel.z * nz;
+                        if (dot < 0) {
+                            ab.vel.x -= 1.6 * dot * nx;
+                            ab.vel.y -= 1.6 * dot * ny;
+                            ab.vel.z -= 1.6 * dot * nz;
+                        }
+                    }
+                }
+
+                // ตรวจสอบการกระดอนพื้นสนาม (Ground Bounce)
+                if (ab.mesh.position.y - BALL_RADIUS <= 0) {
+                    ab.mesh.position.y = BALL_RADIUS;
+                    ab.vel.y = -ab.vel.y * 0.56;
+                    ab.vel.x *= 0.8;
+                    ab.vel.z *= 0.8;
+                    if (Math.abs(ab.vel.y) < 0.25) {
+                        ab.vel.y = 0;
+                        ab.groundedTime += dt;
+                    }
+                }
+
+                // ลบลูกบอลที่ออกนอกสนามหรือหยุดนิ่งนานแล้ว
+                if (ab.mesh.position.x > 8.5 || ab.groundedTime > 2.2) {
+                    scene.remove(ab.mesh);
+                    scene.remove(ab.trailLine);
+                    ab.trailLine.geometry.dispose();
+                    ab.trailMat.dispose();
+                    state.airBalls.splice(i, 1);
+                }
+            }
+
+            // 5. อัปเดตอนุภาค 3D (Particles)
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.vel.y -= 4.5 * dt;
+                p.life -= 2.2 * dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    state.particles.splice(i, 1);
+                }
+            }
+
+            // 6. อัปเดตเส้นประคาดการณ์วิถี 3D
+            updateTrajectoryLine3D();
+            updateHud();
+        }
+
+        /**
+         * ปล่อยลูกบอลออกจากชุดยิงสู่ฉาก 3 มิติ
+         */
+        function launchBallTo3DAir(chuteBall) {
+            // ย้าย Mesh จาก shooterPivotGroup มาอยู่ใน World Scene
+            const worldPos = new THREE.Vector3();
+            muzzleWorldMarker.getWorldPosition(worldPos);
+
+            shooterPivotGroup.remove(chuteBall.mesh);
+            chuteBall.mesh.position.copy(worldPos);
+            scene.add(chuteBall.mesh);
+
+            const exitVel = calculateExitVelocity(state.currentRpm);
+            const launchRad = (state.shooterPitchDeg * Math.PI) / 180;
+            const speed = Math.max(1.2, exitVel);
+
+            const vel = new THREE.Vector3(
+                speed * Math.cos(launchRad),
+                speed * Math.sin(launchRad),
+                0
+            );
+
+            // สร้างเส้นหางแสง (Motion Trail)
+            const trailPoints = [];
+            for (let k = 0; k < 24; k++) trailPoints.push(worldPos.clone());
+            const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPoints);
+            const trailMat = new THREE.LineBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.75 });
+            const trailLine = new THREE.Line(trailGeo, trailMat);
+            scene.add(trailLine);
+
+            state.airBalls.push({
+                mesh: chuteBall.mesh,
+                prevPos: worldPos.clone(),
+                vel,
+                backspin: state.currentRpm / 60,
+                trailPoints,
+                trailLine,
+                trailMat,
+                scored: false,
+                groundedTime: 0
+            });
+
+            state.totalShots++;
+
+            // ลดรอบมอเตอร์ (RPM Drop) ตามโมเมนตัมที่ลูกบอลดึงออกไป
+            const rpmDrop = (220 + state.hoodCompression * 280) * (state.currentRpm / 3000);
+            state.currentRpm = Math.max(0, state.currentRpm - rpmDrop);
+
+            if (exitVel > 2.0) {
+                spawn3DParticles(worldPos, 0x38bdf8, 12);
+            }
+        }
+
+        function updateBallTrail3D(ab) {
+            ab.trailPoints.push(ab.mesh.position.clone());
+            if (ab.trailPoints.length > 24) ab.trailPoints.shift();
+            ab.trailLine.geometry.setFromPoints(ab.trailPoints);
+        }
+
+        /**
+         * อัปเดตเส้นประคาดการณ์วิถีกระสุนในโลก 3 มิติ
+         */
+        function updateTrajectoryLine3D() {
+            if (!trajectoryLine) return;
+            trajectoryLine.visible = state.showTrajectory && state.currentRpm > 150;
+            if (!trajectoryLine.visible) return;
+
+            const startPos = new THREE.Vector3();
+            muzzleWorldMarker.getWorldPosition(startPos);
+
+            const exitVel = calculateExitVelocity(state.currentRpm);
+            const launchRad = (state.shooterPitchDeg * Math.PI) / 180;
+            const pos = startPos.clone();
+            const vel = new THREE.Vector3(exitVel * Math.cos(launchRad), exitVel * Math.sin(launchRad), 0);
+            const backspin = state.currentRpm / 60;
+
+            const attr = trajectoryLine.geometry.attributes.position;
+            const dtStep = 0.025;
+            let activeCount = 0;
+
+            for (let i = 0; i < 80; i++) {
+                attr.setXYZ(i, pos.x, pos.y, pos.z);
+                activeCount++;
+                if (pos.y <= 0 && i > 2) break;
+
+                vel.multiplyScalar(0.996);
+                vel.y -= GRAVITY * dtStep;
+                vel.y += (backspin * 0.00045) * dtStep;
+                pos.addScaledVector(vel, dtStep);
+            }
+
+            trajectoryLine.geometry.setDrawRange(0, activeCount);
+            attr.needsUpdate = true;
+            trajectoryLine.computeLineDistances();
+        }
+
+        /**
+         * สร้างอนุภาค 3D เมื่อยิงหรือทำคะแนน
+         */
+        function spawn3DParticles(origin, colorHex, count = 14) {
+            const pGeo = new THREE.SphereGeometry(0.014, 6, 6);
+            const pMat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(pGeo, pMat);
+                mesh.position.copy(origin);
+                scene.add(mesh);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 2.4,
+                    (Math.random() - 0.2) * 2.4,
+                    (Math.random() - 0.5) * 2.4
+                );
+                state.particles.push({ mesh, vel, life: 1.0 });
+            }
+        }
+
+        /**
+         * เปลี่ยนมุมกล้องแบบนุ่มนวล (Camera Preset Tween)
+         */
+        function setCameraPreset(presetName) {
+            const presets = {
+                iso:     { pos: new THREE.Vector3(-0.85, 1.15, 1.65), target: new THREE.Vector3(0.45, 0.55, 0) },
+                side:    { pos: new THREE.Vector3(1.15, 0.85, 2.75),  target: new THREE.Vector3(1.15, 0.72, 0) },
+                driver:  { pos: new THREE.Vector3(-1.35, 1.05, 0.0),  target: new THREE.Vector3(1.6, 0.85, 0) },
+                closeup: { pos: new THREE.Vector3(0.05, 0.62, 0.62),  target: new THREE.Vector3(0.06, 0.44, 0) }
+            };
+            const p = presets[presetName];
+            if (!p) return;
+
+            cameraTween = {
+                startPos: camera.position.clone(),
+                endPos: p.pos,
+                startTarget: controls.target.clone(),
+                endTarget: p.target,
+                progress: 0
+            };
+
+            // อัปเดตไฮไลต์ปุ่มมุมกล้อง
+            document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+                if (btn.dataset.cam === presetName) {
+                    btn.className = 'cam-preset-btn btn-tactile bg-sky-500/20 border border-sky-500/50 text-sky-200 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5';
+                } else {
+                    btn.className = 'cam-preset-btn btn-tactile bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-1.5';
+                }
+            });
+        }
+
+        /**
+         * อัปเดตตัวเลข HUD บนหน้าจอ
+         */
+        function updateHud() {
+            const rpmRounded = Math.round(state.currentRpm);
+            const targetRounded = Math.round(state.targetRpm);
+            const exitVel = calculateExitVelocity(state.currentRpm);
+
+            const hudMotor = document.getElementById('hudMotorState');
+            if (state.flywheelOn) {
+                const ready = state.currentRpm >= state.targetRpm * 0.92;
+                hudMotor.textContent = ready ? 'พร้อมยิง (READY)' : 'กำลังเร่งรอบ...';
+                hudMotor.className = ready ? 'font-mono-tech font-bold text-emerald-400' : 'font-mono-tech font-bold text-amber-400';
+            } else {
+                hudMotor.textContent = state.currentRpm > 80 ? 'กำลังชะลอตัว...' : 'ปิด (IDLE)';
+                hudMotor.className = 'font-mono-tech font-bold text-rose-400';
+            }
+
+            document.getElementById('hudRpm').textContent = `${rpmRounded.toLocaleString()} RPM`;
+            document.getElementById('hudExitVel').textContent = `${exitVel.toFixed(1)} m/s`;
+            document.getElementById('hudAmmoCount').textContent = `${state.chuteBalls.length} / ${MAX_AMMO} ลูก`;
+
+            document.getElementById('rpmBarText').textContent = `${rpmRounded} / ${targetRounded} RPM`;
+            const pct = Math.min(100, (state.currentRpm / 4500) * 100);
+            document.getElementById('rpmProgressBar').style.width = `${pct}%`;
+
+            document.getElementById('statHits').textContent = state.totalHits;
+            document.getElementById('statShots').textContent = state.totalShots;
+            const acc = state.totalShots > 0 ? Math.round((state.totalHits / state.totalShots) * 100) : 0;
+            document.getElementById('statAccuracy').textContent = `${acc}%`;
+        }
+
+        function resetSimulation() {
+            // ล้างกระสุนในราง
+            state.chuteBalls.forEach(b => shooterPivotGroup.remove(b.mesh));
+            state.chuteBalls = [];
+
+            // ล้างกระสุนในอากาศ
+            state.airBalls.forEach(ab => {
+                scene.remove(ab.mesh);
+                scene.remove(ab.trailLine);
+            });
+            state.airBalls = [];
+
+            state.servoState = 'IDLE';
+            state.servoProgress = 0;
+            state.totalShots = 0;
+            state.totalHits = 0;
+            state.autoFire = false;
+            document.getElementById('autoFireText').textContent = 'ยิงรัว: ปิด';
+            btnAutoFire.classList.remove('bg-amber-500/20', 'border-amber-500/50', 'text-amber-300');
+            btnAutoFire.classList.add('bg-slate-800', 'border-slate-700', 'text-slate-300');
+
+            // ใส่กระสุนเริ่มต้น 2 ลูก
+            loadBall(true);
+            loadBall(true);
+            state.chuteBalls[0].distFromThroat = 0;
+            state.chuteBalls[1].distFromThroat = BALL_RADIUS * 2.02;
+
+            updateHud();
+            showToast('รีเซ็ตสนามและโหลดกระสุนเริ่มต้น 2 ลูกเรียบร้อย', 'info');
+        }
+
+        /**
+         * ============================================================================
+         * การเชื่อมต่อ Event Listeners และ Raycasting 3D
+         * ============================================================================
+         */
+        btnLoadBall.addEventListener('click', () => loadBall(false));
+        btnFillBalls.addEventListener('click', fillAllBalls);
+
+        btnToggleFlywheel.addEventListener('click', () => {
+            state.flywheelOn = !state.flywheelOn;
+            const icon = document.getElementById('flywheelIcon');
+            const sub = document.getElementById('flywheelSubText');
+            const badge = document.getElementById('flywheelBadge');
+
+            if (state.flywheelOn) {
+                btnToggleFlywheel.classList.remove('bg-slate-800', 'border-slate-700');
+                btnToggleFlywheel.classList.add('bg-sky-500/20', 'border-sky-500/60', 'text-sky-200');
+                icon.classList.add('fa-spin');
+                sub.textContent = 'สถานะมอเตอร์: กำลังทำงาน';
+                sub.classList.replace('text-slate-400', 'text-sky-400');
+                badge.textContent = 'ON';
+                badge.className = 'px-2 py-0.5 rounded-md text-[11px] font-mono-tech bg-sky-500/30 text-sky-200 border border-sky-400/50';
+            } else {
+                btnToggleFlywheel.classList.add('bg-slate-800', 'border-slate-700');
+                btnToggleFlywheel.classList.remove('bg-sky-500/20', 'border-sky-500/60', 'text-sky-200');
+                icon.classList.remove('fa-spin');
+                sub.textContent = 'สถานะมอเตอร์: ปิดอยู่';
+                sub.classList.replace('text-sky-400', 'text-slate-400');
+                badge.textContent = 'OFF';
+                badge.className = 'px-2 py-0.5 rounded-md text-[11px] font-mono-tech bg-slate-900 text-slate-400 border border-slate-700';
+            }
+            updateHud();
+        });
+
+        btnFire.addEventListener('click', triggerFire);
+
+        btnAutoFire.addEventListener('click', () => {
+            state.autoFire = !state.autoFire;
+            state.autoFireTimer = 0.5;
+            const lbl = document.getElementById('autoFireText');
+            if (state.autoFire) {
+                btnAutoFire.classList.add('bg-amber-500/20', 'border-amber-500/50', 'text-amber-300');
+                btnAutoFire.classList.remove('bg-slate-800', 'border-slate-700', 'text-slate-300');
+                lbl.textContent = 'ยิงรัว: เปิด';
+                if (!state.flywheelOn) btnToggleFlywheel.click();
+            } else {
+                btnAutoFire.classList.remove('bg-amber-500/20', 'border-amber-500/50', 'text-amber-300');
+                btnAutoFire.classList.add('bg-slate-800', 'border-slate-700', 'text-slate-300');
+                lbl.textContent = 'ยิงรัว: ปิด';
+            }
+        });
+
+        btnSlowMo.addEventListener('click', () => {
+            state.slowMotion = !state.slowMotion;
+            const lbl = document.getElementById('slowMoLabel');
+            if (state.slowMotion) {
+                btnSlowMo.classList.add('border-purple-500/60', 'text-purple-200');
+                lbl.textContent = '0.25x ภาพช้า';
+                lbl.className = 'text-purple-400';
+            } else {
+                btnSlowMo.classList.remove('border-purple-500/60', 'text-purple-200');
+                lbl.textContent = '1.0x ปกติ';
+                lbl.className = 'text-sky-400';
+            }
+        });
+
+        btnTrajectory.addEventListener('click', () => {
+            state.showTrajectory = !state.showTrajectory;
+            const lbl = document.getElementById('trajLabel');
+            if (state.showTrajectory) {
+                btnTrajectory.classList.add('border-sky-500/50', 'text-sky-300');
+                btnTrajectory.classList.remove('border-slate-700', 'text-slate-400');
+                lbl.textContent = 'เปิด';
+            } else {
+                btnTrajectory.classList.remove('border-sky-500/50', 'text-sky-300');
+                btnTrajectory.classList.add('border-slate-700', 'text-slate-400');
+                lbl.textContent = 'ปิด';
+            }
+        });
+
+        btnReset.addEventListener('click', resetSimulation);
+
+        // Sliders
+        sliderRpm.addEventListener('input', (e) => {
+            state.targetRpm = parseInt(e.target.value, 10);
+            document.getElementById('valRpm').textContent = `${state.targetRpm} RPM`;
+        });
+
+        sliderAngle.addEventListener('input', (e) => {
+            state.shooterPitchDeg = parseInt(e.target.value, 10);
+            document.getElementById('valAngle').textContent = `${state.shooterPitchDeg}°`;
+            updateShooterGeometryFromState();
+        });
+
+        sliderCompression.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            state.hoodCompression = val / 100;
+            document.getElementById('valCompression').textContent = `${val}%`;
+            updateShooterGeometryFromState();
+        });
+
+        sliderGoalDist.addEventListener('input', (e) => {
+            state.goalDistanceM = parseFloat(e.target.value);
+            document.getElementById('valGoalDist').textContent = `${state.goalDistanceM.toFixed(1)} m`;
+            updateGoalPositionFromState();
+        });
+
+        // ปุ่มเลือกมุมกล้อง
+        document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+        });
+
+        // Raycasting สำหรับคลิกที่รางป้อนด้านหลังเพื่อใส่กระสุน หรือลากห่วงรับคะแนนใน 3D
+        let pointerDownPos = { x: 0, y: 0 };
+        renderer?.domElement; // จะผูกหลัง initThreeScene
+
+        function setup3DPointerInteraction() {
+            const dom = renderer.domElement;
+
+            function updateMouseNDC(clientX, clientY) {
+                const rect = dom.getBoundingClientRect();
+                mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            }
+
+            dom.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                updateMouseNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(mouseNDC, camera);
+
+                // ตรวจสอบว่าคลิกโดนห่วงรับคะแนนหรือไม่
+                const goalHits = raycaster.intersectObjects(goalGroup.children, true);
+                if (goalHits.length > 0) {
+                    state.isDraggingGoal = true;
+                    controls.enabled = false;
+                }
+            });
+
+            dom.addEventListener('pointermove', (e) => {
+                if (!state.isDraggingGoal) return;
+                updateMouseNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(mouseNDC, camera);
+                const intersectPt = new THREE.Vector3();
+                if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+                    const newDist = Math.max(1.5, Math.min(5.0, Math.round((intersectPt.x - 0.25) * 10) / 10));
+                    state.goalDistanceM = newDist;
+                    sliderGoalDist.value = newDist;
+                    document.getElementById('valGoalDist').textContent = `${newDist.toFixed(1)} m`;
+                    updateGoalPositionFromState();
+                }
+            });
+
+            dom.addEventListener('pointerup', (e) => {
+                if (state.isDraggingGoal) {
+                    state.isDraggingGoal = false;
+                    controls.enabled = true;
+                    return;
+                }
+
+                // หากเป็นการคลิกสั้นๆ (ไม่ได้ลากหมุนกล้อง) ให้ตรวจว่าคลิกที่รางป้อนด้านหลังหรือไม่
+                const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                if (moveDist < 6) {
+                    updateMouseNDC(e.clientX, e.clientY);
+                    raycaster.setFromCamera(mouseNDC, camera);
+                    const chuteHits = raycaster.intersectObject(rearChuteHitbox);
+                    if (chuteHits.length > 0) {
+                        loadBall(false);
+                    }
+                }
+            });
+        }
+
+        // คีย์ลัดคีย์บอร์ด
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerFire();
+            } else if (e.key.toLowerCase() === 'l') {
+                loadBall(false);
+            } else if (e.key.toLowerCase() === 'm') {
+                btnToggleFlywheel.click();
+            }
+        });
+
+        // ปรับขนาดเมื่อหน้าต่างเปลี่ยนขนาด
+        function onWindowResize() {
+            if (!renderer || !camera) return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+        window.addEventListener('resize', onWindowResize);
+
+        // ลูปแอนิเมชันหลัก
+        let lastTime = 0;
+        function animate(time) {
+            requestAnimationFrame(animate);
+            if (!lastTime) lastTime = time;
+            const dt = (time - lastTime) / 1000;
+            lastTime = time;
+
+            // อัปเดต Camera Preset Tween
+            if (cameraTween) {
+                cameraTween.progress = Math.min(1, cameraTween.progress + dt * 2.8);
+                const ease = 1 - Math.pow(1 - cameraTween.progress, 3);
+                camera.position.lerpVectors(cameraTween.startPos, cameraTween.endPos, ease);
+                controls.target.lerpVectors(cameraTween.startTarget, cameraTween.endTarget, ease);
+                if (cameraTween.progress >= 1) cameraTween = null;
+            }
+
+            controls.update();
+            updatePhysics(dt);
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeScene();
+            setup3DPointerInteraction();
+            resetSimulation();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
